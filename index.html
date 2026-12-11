@@ -1,1 +1,2206 @@
 
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Интерактивная анимация поезда «Сапсан»</title>
+    <style>
+        /* Сброс отступов и предотвращение прокрутки */
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #0f172a;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            color: #f8fafc;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* Полноэкранный холст */
+        #sceneCanvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            z-index: 1;
+            touch-action: none;
+        }
+
+        /* Верхняя панель управления */
+        .top-bar {
+            position: fixed;
+            top: 16px;
+            left: 16px;
+            right: 16px;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            pointer-events: none;
+        }
+
+        .status-badge {
+            pointer-events: auto;
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 16px;
+            border-radius: 16px;
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            color: #e2e8f0;
+        }
+
+        .status-dot {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background-color: #ef4444;
+            box-shadow: 0 0 8px #ef4444;
+            animation: pulseDot 1.4s infinite ease-in-out;
+        }
+
+        @keyframes pulseDot {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.45; transform: scale(0.82); }
+        }
+
+        .top-actions {
+            pointer-events: auto;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-left: auto;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 10px 16px;
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            background: rgba(15, 23, 42, 0.82);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            color: #f8fafc;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+            transition: transform 0.15s ease, background-color 0.2s ease, border-color 0.2s ease;
+        }
+
+        .btn:hover {
+            background: rgba(30, 41, 59, 0.94);
+            border-color: rgba(255, 255, 255, 0.28);
+            transform: translateY(-1px);
+        }
+
+        .btn:active {
+            transform: translateY(1px);
+        }
+
+        .btn-restore {
+            background: rgba(220, 38, 38, 0.88);
+            border-color: rgba(252, 165, 165, 0.5);
+        }
+
+        .btn-restore:hover {
+            background: rgba(239, 68, 68, 0.98);
+        }
+
+        .btn-rope {
+            background: rgba(245, 158, 11, 0.22);
+            border-color: rgba(251, 191, 36, 0.5);
+            color: #fef3c7;
+            padding: 10px 15px;
+            white-space: nowrap;
+        }
+
+        .btn-rope:hover {
+            background: rgba(245, 158, 11, 0.38);
+            border-color: rgba(251, 191, 36, 0.8);
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* Нижняя панель управления */
+        .bottom-dock {
+            position: fixed;
+            bottom: 16px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: calc(100% - 32px);
+            max-width: 960px;
+            z-index: 10;
+            background: rgba(15, 23, 42, 0.86);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 24px;
+            padding: 16px 22px;
+            box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .control-speed {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            min-width: 0;
+        }
+
+        .speed-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .speed-title {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            color: #e2e8f0;
+        }
+
+        .regime-badge {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 9px;
+            border-radius: 999px;
+            background: rgba(16, 185, 129, 0.18);
+            color: #6ee7b7;
+            border: 1px solid rgba(16, 185, 129, 0.35);
+            white-space: nowrap;
+        }
+
+        .regime-badge.warn {
+            background: rgba(245, 158, 11, 0.22);
+            color: #fcd34d;
+            border-color: rgba(245, 158, 11, 0.45);
+        }
+
+        .regime-badge.hyper {
+            background: rgba(56, 189, 248, 0.22);
+            color: #7dd3fc;
+            border-color: rgba(56, 189, 248, 0.48);
+        }
+
+        .regime-badge.danger {
+            background: rgba(239, 68, 68, 0.88);
+            color: #ffffff;
+            border-color: rgba(254, 202, 202, 0.75);
+            animation: pulseDot 0.9s infinite;
+        }
+
+        .speed-readout {
+            display: inline-flex;
+            align-items: baseline;
+            gap: 6px;
+            background: rgba(30, 41, 59, 0.95);
+            padding: 5px 12px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+        }
+
+        .speed-number {
+            font-size: 17px;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+            color: #ffffff;
+        }
+
+        .speed-unit {
+            font-size: 12px;
+            font-weight: 600;
+            color: #94a3b8;
+        }
+
+        /* Ползунок скорости */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 8px;
+            border-radius: 999px;
+            background: linear-gradient(90deg, #38bdf8 0%, #f59e0b 65%, #ef4444 100%);
+            outline: none;
+            cursor: pointer;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 3px solid #ef4444;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+            cursor: pointer;
+            transition: transform 0.12s ease;
+        }
+
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.12);
+        }
+
+        input[type="range"]::-moz-range-thumb {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: #ffffff;
+            border: 3px solid #ef4444;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+            cursor: pointer;
+        }
+
+        .scale-ticks {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            color: #94a3b8;
+        }
+
+        .scale-ticks .max-tick {
+            color: #f87171;
+            font-weight: 700;
+        }
+
+        .divider {
+            width: 1px;
+            height: 54px;
+            background: rgba(255, 255, 255, 0.14);
+            flex-shrink: 0;
+        }
+
+        .control-time {
+            width: 185px;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .time-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            font-size: 13px;
+            font-weight: 600;
+            color: #e2e8f0;
+        }
+
+        .select-wrap {
+            position: relative;
+            width: 100%;
+        }
+
+        select {
+            width: 100%;
+            appearance: none;
+            -webkit-appearance: none;
+            background: rgba(30, 41, 59, 0.95);
+            color: #f8fafc;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-radius: 12px;
+            padding: 9px 34px 9px 12px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            outline: none;
+            transition: border-color 0.2s ease;
+        }
+
+        select:hover, select:focus {
+            border-color: #38bdf8;
+        }
+
+        .select-arrow {
+            position: absolute;
+            right: 11px;
+            top: 50%;
+            transform: translateY(-50%);
+            pointer-events: none;
+            color: #94a3b8;
+        }
+
+        /* Мобильная адаптация */
+        @media (max-width: 780px) {
+            .status-badge {
+                display: none;
+            }
+            .bottom-dock {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 12px;
+                padding: 14px 16px;
+                bottom: 12px;
+                width: calc(100% - 24px);
+            }
+            .divider {
+                display: none;
+            }
+            .control-time {
+                width: 100%;
+                flex-direction: row;
+                align-items: center;
+                justify-content: space-between;
+            }
+            .select-wrap {
+                width: 165px;
+            }
+            .regime-badge {
+                display: none;
+            }
+            .btn-rope {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="sceneCanvas"></canvas>
+
+    <header class="top-bar">
+        <div class="status-badge">
+            <span class="status-dot"></span>
+            <span>ЭВС1 «Сапсан» • Макс. 10 000 000 000 км/ч</span>
+        </div>
+
+        <div class="top-actions">
+            <button id="restoreBtn" class="btn btn-restore hidden" type="button" title="Вернуть второго персонажа на нос поезда">
+                <span>↻ Вернуть на нос</span>
+            </button>
+
+            <button id="pauseBtn" class="btn" type="button" title="Пауза или продолжение анимации">
+                <span id="pauseIconWrap">⏸</span>
+                <span id="pauseLabel">Пауза</span>
+            </button>
+        </div>
+    </header>
+
+    <footer class="bottom-dock">
+        <div class="control-speed">
+            <div class="speed-header">
+                <label for="speedSlider" class="speed-title">
+                    <span style="color:#f87171;">⚡</span>
+                    <span>Скорость поезда</span>
+                    <span id="regimeBadge" class="regime-badge">Экстремальный разгон</span>
+                </label>
+
+                <div class="speed-readout">
+                    <span id="speedDisplay" class="speed-number">850</span>
+                    <span class="speed-unit">км/ч</span>
+                </div>
+            </div>
+
+            <input type="range" id="speedSlider" min="0" max="1000" value="293" step="1">
+
+            <div class="scale-ticks">
+                <span>0</span>
+                <span>~1 000</span>
+                <span>~1 000 000</span>
+                <span class="max-tick">10 000 000 000 км/ч (Срыв!)</span>
+            </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <div class="control-time">
+            <label for="timeSelect" class="time-label">
+                <span style="color:#38bdf8;">☀</span>
+                <span>Время суток</span>
+            </label>
+
+            <div class="select-wrap">
+                <select id="timeSelect">
+                    <option value="day" selected>День</option>
+                    <option value="evening">Вечер</option>
+                    <option value="night">Ночь</option>
+                </select>
+                <span class="select-arrow">▾</span>
+            </div>
+        </div>
+
+        <div class="divider"></div>
+
+        <button id="pullRopeBtn" class="btn btn-rope" type="button" title="Дёрнуть и расшатать пантограф">
+            <span>🪢 Дёрнуть верёвку</span>
+        </button>
+    </footer>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // Константы скоростей
+            const MAX_SPEED = 10000000000;
+            const SPEED_OF_LIGHT = 1079252849;
+
+            // Ссылки на элементы интерфейса и холст
+            const canvas = document.getElementById('sceneCanvas');
+            const ctx = canvas.getContext('2d');
+            const speedSlider = document.getElementById('speedSlider');
+            const speedDisplay = document.getElementById('speedDisplay');
+            const regimeBadge = document.getElementById('regimeBadge');
+            const timeSelect = document.getElementById('timeSelect');
+            const pauseBtn = document.getElementById('pauseBtn');
+            const pauseLabel = document.getElementById('pauseLabel');
+            const pauseIconWrap = document.getElementById('pauseIconWrap');
+            const restoreBtn = document.getElementById('restoreBtn');
+            const pullRopeBtn = document.getElementById('pullRopeBtn');
+
+            // Размеры экрана и плотность пикселей
+            let width = window.innerWidth || document.documentElement.clientWidth || 1280;
+            let height = window.innerHeight || document.documentElement.clientHeight || 720;
+            let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            // Состояние симуляции
+            const state = {
+                paused: false,
+                speed: 850,
+                timeOfDay: 'day',
+                lastTime: 0,
+                elapsed: 0,
+
+                farHillsOffset: 0,
+                midTreesOffset: 0,
+                nearBushesOffset: 0,
+                polesOffset: 0,
+                sleepersOffset: 0,
+                wheelAngle: 0,
+
+                panto: {
+                    deflection: 0,
+                    velY: 0,
+                    swayX: 0,
+                    velX: 0,
+                    arcIntensity: 0,
+                    arcBolts: [],
+                    headX: -415,
+                    headY: -168
+                },
+
+                rope: {
+                    nodes: [],
+                    dragging: false,
+                    hovered: false,
+                    pointerTrainX: 0,
+                    pointerTrainY: 0,
+                    prevPointerX: 0,
+                    prevPointerY: 0,
+                    shakePulse: 0
+                },
+
+                holder: {
+                    mode: 'holding', // 'holding' | 'flying' | 'gone' | 'returning'
+                    dx: 0,
+                    dy: 0,
+                    vx: 0,
+                    vy: 0,
+                    angle: 0,
+                    vAngle: 0,
+                    goneTimer: 0
+                },
+
+                stars: [],
+                clouds: [],
+                midTrees: [],
+                nearBushes: [],
+                windStreaks: [],
+                sparks: []
+            };
+
+            /**
+             * Подстройка размеров холста под окно браузера и DPI
+             */
+            function resizeCanvas() {
+                width = window.innerWidth || document.documentElement.clientWidth || 1280;
+                height = window.innerHeight || document.documentElement.clientHeight || 720;
+                dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+                canvas.width = Math.floor(width * dpr);
+                canvas.height = Math.floor(height * dpr);
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+
+            /**
+             * Преобразование значения слайдера (0..1000) в скорость (0..10 000 000 000 км/ч)
+             */
+            function sliderToSpeed(rawVal) {
+                const t = rawVal / 1000;
+                if (t <= 0) return 0;
+                if (t >= 1) return MAX_SPEED;
+                const val = Math.pow(10, t * 10) - 1;
+                if (val < 1000) return Math.round(val);
+                if (val < 100000) return Math.round(val / 10) * 10;
+                if (val < 10000000) return Math.round(val / 1000) * 1000;
+                return Math.round(val / 100000) * 100000;
+            }
+
+            /**
+             * Форматирование больших чисел пробелами по разрядам
+             */
+            function formatSpeed(num) {
+                return Math.round(num).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+            }
+
+            /**
+             * Логарифмическая нормализация скорости [0..1] для визуальных эффектов
+             */
+            function getVisualRatio(speed) {
+                if (speed <= 0) return 0;
+                return Math.min(1, Math.max(0, Math.log10(speed + 1) / 10));
+            }
+
+            /**
+             * Инициализация узлов физической верёвки, привязанной к токоприёмнику
+             */
+            function initRope() {
+                const startX = -415;
+                const startY = -168;
+                const segCount = 11;
+                const segLen = 9.5;
+                state.rope.nodes = [];
+                for (let i = 0; i <= segCount; i++) {
+                    const x = startX - i * 1.4;
+                    const y = startY + i * segLen;
+                    state.rope.nodes.push({
+                        x: x,
+                        y: y,
+                        oldX: x,
+                        oldY: y
+                    });
+                }
+            }
+
+            /**
+             * Инициализация элементов декораций и пейзажа (звёзды, облака, деревья, кусты)
+             */
+            function initScenery() {
+                state.stars = [];
+                for (let i = 0; i < 95; i++) {
+                    state.stars.push({
+                        rx: Math.random(),
+                        ry: Math.random() * 0.52,
+                        r: 0.7 + Math.random() * 1.6,
+                        phase: Math.random() * Math.PI * 2
+                    });
+                }
+
+                state.clouds = [];
+                for (let i = 0; i < 7; i++) {
+                    state.clouds.push({
+                        rx: Math.random() * 1.25,
+                        ry: 0.08 + Math.random() * 0.24,
+                        scale: 0.65 + Math.random() * 0.85,
+                        drift: 0.008 + Math.random() * 0.014
+                    });
+                }
+
+                state.midTrees = [];
+                for (let x = 25; x < 1200; x += 62) {
+                    state.midTrees.push({
+                        x: x + (Math.random() - 0.5) * 20,
+                        h: 34 + Math.random() * 28,
+                        w: 18 + Math.random() * 12
+                    });
+                }
+
+                state.nearBushes = [];
+                for (let x = 20; x < 800; x += 55) {
+                    state.nearBushes.push({
+                        x: x + (Math.random() - 0.5) * 16,
+                        r: 11 + Math.random() * 10
+                    });
+                }
+            }
+
+            /**
+             * Инициализация частиц потоков воздуха и искр
+             */
+            function initParticles() {
+                state.sparks = [];
+                state.windStreaks = [];
+                for (let i = 0; i < 70; i++) {
+                    state.windStreaks.push({
+                        rx: Math.random(),
+                        ry: 0.05 + Math.random() * 0.8,
+                        len: 45 + Math.random() * 145,
+                        mult: 0.6 + Math.random() * 0.95,
+                        alpha: 0.25 + Math.random() * 0.55,
+                        hue: 190 + Math.floor(Math.random() * 60)
+                    });
+                }
+            }
+
+            /**
+             * Перевод экранных координат указателя в локальные координаты поезда
+             */
+            function screenToTrainCoords(clientX, clientY) {
+                const rect = canvas.getBoundingClientRect();
+                const sx = clientX - rect.left;
+                const sy = clientY - rect.top;
+                const trackY = height * 0.73;
+                const trainScale = Math.max(0.52, Math.min(1.16, width / 1120));
+                const noseX = Math.min(width * 0.87, width * 0.5 + 390 * trainScale);
+                const railY = trackY - 4;
+                return {
+                    x: (sx - noseX) / trainScale,
+                    y: (sy - railY) / trainScale
+                };
+            }
+
+            /**
+             * Проверка попадания курсора или пальца по нижней петле верёвки
+             */
+            function isNearRopeHandle(tx, ty) {
+                const nodes = state.rope.nodes;
+                if (!nodes.length) return false;
+                for (let i = Math.max(1, nodes.length - 5); i < nodes.length; i++) {
+                    const dx = tx - nodes[i].x;
+                    const dy = ty - nodes[i].y;
+                    if (dx * dx + dy * dy <= 30 * 30) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            function handlePointerDown(clientX, clientY) {
+                const pt = screenToTrainCoords(clientX, clientY);
+                if (isNearRopeHandle(pt.x, pt.y)) {
+                    state.rope.dragging = true;
+                    state.rope.pointerTrainX = pt.x;
+                    state.rope.pointerTrainY = pt.y;
+                    state.rope.prevPointerX = pt.x;
+                    state.rope.prevPointerY = pt.y;
+                    canvas.style.cursor = 'grabbing';
+                }
+            }
+
+            function handlePointerMove(clientX, clientY) {
+                const pt = screenToTrainCoords(clientX, clientY);
+                if (state.rope.dragging) {
+                    state.rope.prevPointerX = state.rope.pointerTrainX;
+                    state.rope.prevPointerY = state.rope.pointerTrainY;
+                    state.rope.pointerTrainX = pt.x;
+                    state.rope.pointerTrainY = pt.y;
+                    canvas.style.cursor = 'grabbing';
+                } else {
+                    const hover = isNearRopeHandle(pt.x, pt.y);
+                    state.rope.hovered = hover;
+                    canvas.style.cursor = hover ? 'grab' : 'default';
+                }
+            }
+
+            function handlePointerUp() {
+                if (state.rope.dragging) {
+                    state.rope.dragging = false;
+                    canvas.style.cursor = state.rope.hovered ? 'grab' : 'default';
+                }
+            }
+
+            /**
+             * Рывок за верёвку по нажатию кнопки «Дёрнуть верёвку»
+             */
+            function yankRope() {
+                const nodes = state.rope.nodes;
+                if (!nodes.length) return;
+                const dir = Math.random() > 0.5 ? 1 : -1;
+                state.panto.velY += 4.8;
+                state.panto.velX += dir * 145;
+                state.rope.shakePulse = 0.6;
+                for (let i = 3; i < nodes.length; i++) {
+                    const factor = i / nodes.length;
+                    nodes[i].oldX -= dir * 26 * factor;
+                    nodes[i].oldY -= 16 * factor;
+                }
+            }
+
+            /**
+             * Запуск второго персонажа в полёт влево при достижении максимальной скорости
+             */
+            function launchHolder() {
+                const h = state.holder;
+                h.mode = 'flying';
+                h.dx = 0;
+                h.dy = 0;
+                h.vx = -640;
+                h.vy = -210;
+                h.angle = -0.15;
+                h.vAngle = -7.4;
+                restoreBtn.classList.remove('hidden');
+            }
+
+            /**
+             * Возврат второго персонажа обратно на нос поезда
+             */
+            function returnHolder() {
+                const h = state.holder;
+                if (h.mode === 'holding') return;
+                h.mode = 'returning';
+                h.dx = -240;
+                h.dy = -65;
+                h.vx = 0;
+                h.vy = 0;
+                h.angle = -0.65;
+                h.vAngle = 0;
+                restoreBtn.classList.add('hidden');
+            }
+
+            /**
+             * Обновление скорости и подписи режима
+             */
+            function applySpeed(newSpeed) {
+                state.speed = newSpeed;
+                speedDisplay.textContent = formatSpeed(newSpeed);
+
+                regimeBadge.className = 'regime-badge';
+                if (newSpeed === 0) {
+                    regimeBadge.textContent = 'Стоянка';
+                } else if (newSpeed <= 300) {
+                    regimeBadge.textContent = 'Штатный режим';
+                } else if (newSpeed < 1235) {
+                    regimeBadge.textContent = 'Экстремальный разгон';
+                    regimeBadge.classList.add('warn');
+                } else if (newSpeed < 100000) {
+                    regimeBadge.textContent = 'Сверхзвук (Мах ' + Math.max(1, Math.round(newSpeed / 1235)) + ')';
+                    regimeBadge.classList.add('warn');
+                } else if (newSpeed < SPEED_OF_LIGHT) {
+                    regimeBadge.textContent = 'Гиперзвук / Орбита';
+                    regimeBadge.classList.add('hyper');
+                } else if (newSpeed < MAX_SPEED) {
+                    const cMult = (newSpeed / SPEED_OF_LIGHT).toFixed(1);
+                    regimeBadge.textContent = 'Сверхсветовая (' + cMult + ' c)';
+                    regimeBadge.classList.add('hyper');
+                } else {
+                    regimeBadge.textContent = 'ПРЕДЕЛ! Срыв с носа!';
+                    regimeBadge.classList.add('danger');
+                    if (state.holder.mode === 'holding') {
+                        launchHolder();
+                    }
+                }
+            }
+
+            /**
+             * Цветовая схема выбранного времени суток
+             */
+            function getTheme() {
+                if (state.timeOfDay === 'evening') {
+                    return {
+                        skyTop: '#1e1b4b',
+                        skyMid: '#9d174d',
+                        skyBottom: '#fb923c',
+                        sunColor: '#fde047',
+                        sunGlow: 'rgba(251, 146, 60, 0.45)',
+                        sunY: 0.62,
+                        moonAlpha: 0.25,
+                        starAlpha: 0.35,
+                        cloudFill: 'rgba(253, 186, 116, 0.35)',
+                        farHill: '#311042',
+                        midHill: '#1f1235',
+                        nearHill: '#140c24',
+                        groundTop: '#292524',
+                        groundBot: '#1c1917',
+                        poleColor: '#44403c',
+                        wireColor: 'rgba(254, 215, 170, 0.48)',
+                        windowLit: true,
+                        headlightAlpha: 0.35,
+                        ambientTint: 'rgba(124, 45, 18, 0.14)'
+                    };
+                }
+                if (state.timeOfDay === 'night') {
+                    return {
+                        skyTop: '#020617',
+                        skyMid: '#0f172a',
+                        skyBottom: '#1e293b',
+                        sunColor: null,
+                        sunGlow: null,
+                        sunY: 0.9,
+                        moonAlpha: 1.0,
+                        starAlpha: 0.95,
+                        cloudFill: 'rgba(30, 41, 59, 0.45)',
+                        farHill: '#0b1120',
+                        midHill: '#080d1a',
+                        nearHill: '#04070f',
+                        groundTop: '#1e293b',
+                        groundBot: '#0f172a',
+                        poleColor: '#334155',
+                        wireColor: 'rgba(148, 163, 184, 0.35)',
+                        windowLit: true,
+                        headlightAlpha: 0.65,
+                        ambientTint: 'rgba(2, 6, 23, 0.28)'
+                    };
+                }
+                return {
+                    skyTop: '#0284c7',
+                    skyMid: '#38bdf8',
+                    skyBottom: '#bae6fd',
+                    sunColor: '#fef08a',
+                    sunGlow: 'rgba(254, 240, 138, 0.4)',
+                    sunY: 0.18,
+                    moonAlpha: 0,
+                    starAlpha: 0,
+                    cloudFill: 'rgba(255, 255, 255, 0.88)',
+                    farHill: '#65a30d',
+                    midHill: '#4d7c0f',
+                    nearHill: '#365314',
+                    groundTop: '#78716c',
+                    groundBot: '#44403c',
+                    poleColor: '#64748b',
+                    wireColor: 'rgba(51, 65, 85, 0.55)',
+                    windowLit: false,
+                    headlightAlpha: 0.12,
+                    ambientTint: null
+                };
+            }
+
+            /**
+             * Обновление физики сцены, пантографа, верёвки, искр и персонажей
+             */
+            function update(dt) {
+                if (state.paused) return;
+                state.elapsed += dt;
+
+                const vRatio = getVisualRatio(state.speed);
+                const worldSpeedPx = state.speed <= 0 ? 0 : (680 + Math.pow(vRatio, 1.35) * 14500);
+
+                state.farHillsOffset = (state.farHillsOffset + worldSpeedPx * 0.1 * dt) % 1600;
+                state.midTreesOffset = (state.midTreesOffset + worldSpeedPx * 0.28 * dt) % 1200;
+                state.nearBushesOffset = (state.nearBushesOffset + worldSpeedPx * 0.65 * dt) % 800;
+                state.polesOffset = (state.polesOffset + worldSpeedPx * 1.15 * dt) % 480;
+                state.sleepersOffset = (state.sleepersOffset + worldSpeedPx * 1.55 * dt) % 42;
+                state.wheelAngle += (worldSpeedPx * 1.55 * dt) / 14;
+
+                for (let i = 0; i < state.clouds.length; i++) {
+                    const c = state.clouds[i];
+                    c.rx -= (c.drift + Math.pow(vRatio, 1.8) * 0.95) * dt;
+                    if (c.rx < -0.3) c.rx = 1.3;
+                }
+
+                for (let i = 0; i < state.windStreaks.length; i++) {
+                    const w = state.windStreaks[i];
+                    w.rx -= (0.35 + Math.pow(vRatio, 1.25) * 7.8 * w.mult) * dt;
+                    if (w.rx < -0.35) {
+                        w.rx = 1.15 + Math.random() * 0.2;
+                        w.ry = 0.05 + Math.random() * 0.78;
+                    }
+                }
+
+                // Физика пантографа и верёвки
+                const panto = state.panto;
+                const rope = state.rope;
+                const nodes = rope.nodes;
+                const segLen = 9.5;
+                const baseHeadX = -415;
+                const wireContactY = -168;
+                const maxDrop = 38;
+
+                if (rope.dragging && nodes.length > 0) {
+                    const last = nodes[nodes.length - 1];
+                    last.x = rope.pointerTrainX;
+                    last.y = rope.pointerTrainY;
+                    last.oldX = rope.prevPointerX;
+                    last.oldY = rope.prevPointerY;
+
+                    const totalMaxLen = (nodes.length - 1) * segLen;
+                    const pullDx = rope.pointerTrainX - baseHeadX;
+                    const pullDy = rope.pointerTrainY - wireContactY;
+                    const pullDist = Math.hypot(pullDx, pullDy);
+
+                    if (pullDist > totalMaxLen * 0.78) {
+                        const stretch = Math.min(1.4, (pullDist - totalMaxLen * 0.78) / 48);
+                        const targetDefl = Math.min(1, Math.max(0, stretch));
+                        panto.velY += (targetDefl - panto.deflection) * 140 * dt;
+                        const horizForce = Math.max(-22, Math.min(22, pullDx * 0.25));
+                        panto.velX += (horizForce - panto.swayX) * 110 * dt;
+                    }
+                } else if (rope.shakePulse > 0) {
+                    rope.shakePulse = Math.max(0, rope.shakePulse - dt);
+                    const wiggle = Math.sin(state.elapsed * 42) * 14 * rope.shakePulse;
+                    if (nodes.length > 0) {
+                        nodes[nodes.length - 1].x += wiggle * dt * 25;
+                    }
+                }
+
+                // Пружина прижимает полоз пантографа к контактному проводу
+                const accY = -52 * panto.deflection - 7.5 * panto.velY;
+                panto.velY += accY * dt;
+                panto.deflection += panto.velY * dt;
+
+                if (panto.deflection < 0) {
+                    if (panto.velY < -0.6) {
+                        panto.arcIntensity = Math.min(1, panto.arcIntensity + Math.abs(panto.velY) * 0.35);
+                        panto.velY = -panto.velY * 0.42;
+                    } else {
+                        panto.velY = 0;
+                    }
+                    panto.deflection = 0;
+                } else if (panto.deflection > 1) {
+                    panto.deflection = 1;
+                    panto.velY = Math.min(0, panto.velY);
+                }
+
+                const accX = -68 * panto.swayX - 6.8 * panto.velX;
+                panto.velX += accX * dt;
+                panto.swayX += panto.velX * dt;
+                panto.swayX = Math.max(-24, Math.min(24, panto.swayX));
+
+                panto.headX = baseHeadX + panto.swayX;
+                panto.headY = wireContactY + panto.deflection * maxDrop;
+
+                // Интегрирование узлов верёвки
+                const windPushX = -160 - vRatio * 1350;
+                const gravityY = 680;
+                for (let i = 1; i < nodes.length; i++) {
+                    if (rope.dragging && i === nodes.length - 1) continue;
+                    const n = nodes[i];
+                    const vx = (n.x - n.oldX) * 0.96;
+                    const vy = (n.y - n.oldY) * 0.96;
+                    n.oldX = n.x;
+                    n.oldY = n.y;
+                    n.x += vx + windPushX * dt * dt;
+                    n.y += vy + gravityY * dt * dt;
+                }
+
+                for (let iter = 0; iter < 10; iter++) {
+                    if (nodes.length > 0) {
+                        nodes[0].x = panto.headX - 8;
+                        nodes[0].y = panto.headY + 2;
+                    }
+                    if (rope.dragging && nodes.length > 0) {
+                        nodes[nodes.length - 1].x = rope.pointerTrainX;
+                        nodes[nodes.length - 1].y = rope.pointerTrainY;
+                    }
+                    for (let i = 0; i < nodes.length - 1; i++) {
+                        const a = nodes[i];
+                        const b = nodes[i + 1];
+                        const dx = b.x - a.x;
+                        const dy = b.y - a.y;
+                        const dist = Math.hypot(dx, dy) || 0.001;
+                        const diff = (dist - segLen) / dist;
+
+                        if (i === 0) {
+                            b.x -= dx * diff;
+                            b.y -= dy * diff;
+                        } else if (rope.dragging && i + 1 === nodes.length - 1) {
+                            a.x += dx * diff;
+                            a.y += dy * diff;
+                        } else {
+                            a.x += dx * diff * 0.5;
+                            a.y += dy * diff * 0.5;
+                            b.x -= dx * diff * 0.5;
+                            b.y -= dy * diff * 0.5;
+                        }
+                    }
+                    for (let i = 1; i < nodes.length; i++) {
+                        if (rope.dragging && i === nodes.length - 1) continue;
+                        if (nodes[i].y > -114 && nodes[i].x > -465 && nodes[i].x < -145) {
+                            nodes[i].y = -114;
+                        }
+                    }
+                }
+
+                // Электрические дуги при шатании или отрыве пантографа
+                const isShaking = panto.deflection > 0.05 || Math.abs(panto.swayX) > 3.5 || Math.abs(panto.velY) > 0.35;
+                if (isShaking) {
+                    panto.arcIntensity = Math.min(1, panto.arcIntensity + dt * 5.5);
+                } else {
+                    panto.arcIntensity = Math.max(0, panto.arcIntensity - dt * 3.8);
+                }
+
+                panto.arcBolts = [];
+                if (panto.arcIntensity > 0.08 && panto.deflection < 0.92) {
+                    const boltCount = panto.arcIntensity > 0.55 ? 2 : 1;
+                    for (let b = 0; b < boltCount; b++) {
+                        const pts = [];
+                        const steps = 6;
+                        const startX = panto.headX + (Math.random() - 0.5) * 24;
+                        const startY = wireContactY;
+                        const endX = panto.headX + (Math.random() - 0.5) * 18;
+                        const endY = panto.headY;
+                        for (let s = 0; s <= steps; s++) {
+                            const t = s / steps;
+                            const jitter = (s === 0 || s === steps) ? 0 : (10 + panto.deflection * 16);
+                            pts.push({
+                                x: startX + (endX - startX) * t + (Math.random() - 0.5) * jitter,
+                                y: startY + (endY - startY) * t + (Math.random() - 0.5) * (jitter * 0.45)
+                            });
+                        }
+                        panto.arcBolts.push(pts);
+                    }
+                }
+
+                // Генерация искр от колёс, пантографа и носового обтекателя
+                const pantoBoost = panto.arcIntensity > 0.1 ? Math.ceil(panto.arcIntensity * 14) : 0;
+                if (state.speed > 40 || pantoBoost > 0) {
+                    const bogieAnchors = [-111, -159, -371, -419, -541, -589, -821, -869];
+                    const baseSpawn = state.speed > 40 ? Math.min(18, Math.ceil(1 + Math.pow(vRatio, 1.15) * 16)) : 0;
+                    const spawnIntensity = baseSpawn + pantoBoost;
+
+                    for (let i = 0; i < spawnIntensity; i++) {
+                        const forcePantoSpark = i >= baseSpawn;
+                        const r = Math.random();
+                        let originX = -135;
+                        let originY = -3;
+                        let vyInit = -35 - Math.random() * 140;
+                        let vxInit = -420 - Math.random() * (650 + vRatio * 1400);
+                        let isElectricBlue = false;
+
+                        if (forcePantoSpark || (r >= 0.62 && r < 0.86)) {
+                            originX = panto.headX + (Math.random() - 0.5) * 26;
+                            originY = (panto.headY + wireContactY) * 0.5 + (Math.random() - 0.5) * 10;
+                            vyInit = (Math.random() - 0.35) * (150 + vRatio * 180 + panto.arcIntensity * 160);
+                            vxInit = -220 - Math.random() * (550 + vRatio * 1200) + (Math.random() - 0.5) * 260;
+                            isElectricBlue = forcePantoSpark && Math.random() > 0.45;
+                        } else if (r < 0.62) {
+                            originX = bogieAnchors[Math.floor(Math.random() * bogieAnchors.length)] + (Math.random() - 0.5) * 10;
+                            originY = -2;
+                            vyInit = -20 - Math.random() * (95 + vRatio * 140);
+                        } else if (vRatio > 0.25) {
+                            originX = -8 - Math.random() * 65;
+                            originY = -24 - Math.random() * 34;
+                            vyInit = (Math.random() - 0.55) * (110 + vRatio * 160);
+                        }
+
+                        const isPlasma = isElectricBlue || (vRatio > 0.72 && Math.random() > 0.45);
+                        state.sparks.push({
+                            x: originX,
+                            y: originY,
+                            prevX: originX,
+                            prevY: originY,
+                            vx: vxInit,
+                            vy: vyInit,
+                            life: 1,
+                            decay: 1.7 + Math.random() * 1.9,
+                            size: (forcePantoSpark ? 1.8 : 1.4) + Math.random() * 2.1,
+                            color: isPlasma ? '#38bdf8' : (Math.random() > 0.35 ? '#fbbf24' : '#fb7185')
+                        });
+                    }
+                }
+
+                if (state.sparks.length > 420) {
+                    state.sparks.splice(0, state.sparks.length - 420);
+                }
+
+                for (let i = state.sparks.length - 1; i >= 0; i--) {
+                    const sp = state.sparks[i];
+                    sp.prevX = sp.x;
+                    sp.prevY = sp.y;
+                    sp.x += sp.vx * dt;
+                    sp.y += sp.vy * dt;
+                    sp.vy += 420 * dt;
+
+                    if (sp.y > -1 && sp.vy > 0) {
+                        sp.y = -1;
+                        sp.vy = -sp.vy * (0.45 + Math.random() * 0.3);
+                        sp.vx *= 0.88;
+                    }
+
+                    sp.life -= sp.decay * dt;
+                    if (sp.life <= 0) state.sparks.splice(i, 1);
+                }
+
+                // Полёт и возврат второго персонажа на носу
+                const h = state.holder;
+                if (h.mode === 'holding') {
+                    if (state.speed >= MAX_SPEED) {
+                        launchHolder();
+                    }
+                } else if (h.mode === 'flying') {
+                    h.dx += h.vx * dt;
+                    h.dy += h.vy * dt;
+                    h.vx -= 760 * dt;
+                    h.vy += 260 * dt;
+                    h.angle += h.vAngle * dt;
+
+                    if (h.dx < -width * 1.05 || h.dy > height * 0.55) {
+                        h.mode = 'gone';
+                        h.goneTimer = 0;
+                    }
+                } else if (h.mode === 'gone') {
+                    if (state.speed < MAX_SPEED) {
+                        h.goneTimer += dt;
+                        if (h.goneTimer > 1.5) {
+                            returnHolder();
+                        }
+                    }
+                } else if (h.mode === 'returning') {
+                    h.dx += (0 - h.dx) * Math.min(1, dt * 5.5);
+                    h.dy += (0 - h.dy) * Math.min(1, dt * 5.5);
+                    h.angle += (0 - h.angle) * Math.min(1, dt * 6);
+                    if (Math.abs(h.dx) < 0.8 && Math.abs(h.dy) < 0.8) {
+                        h.dx = 0;
+                        h.dy = 0;
+                        h.angle = 0;
+                        h.mode = 'holding';
+                    }
+                }
+            }
+
+            /**
+             * Отрисовка неба, звёзд, светил и облаков
+             */
+            function drawSky(theme, trackY) {
+                const skyGrad = ctx.createLinearGradient(0, 0, 0, trackY);
+                skyGrad.addColorStop(0, theme.skyTop);
+                skyGrad.addColorStop(0.55, theme.skyMid);
+                skyGrad.addColorStop(1, theme.skyBottom);
+                ctx.fillStyle = skyGrad;
+                ctx.fillRect(0, 0, width, trackY + 10);
+
+                if (theme.starAlpha > 0) {
+                    for (let i = 0; i < state.stars.length; i++) {
+                        const s = state.stars[i];
+                        const twinkle = 0.65 + 0.35 * Math.sin(state.elapsed * 2.5 + s.phase);
+                        ctx.fillStyle = `rgba(255, 255, 255, ${theme.starAlpha * twinkle})`;
+                        ctx.beginPath();
+                        ctx.arc(s.rx * width, s.ry * trackY, s.r, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+
+                if (theme.sunColor) {
+                    const sunX = width * 0.78;
+                    const sunY = trackY * theme.sunY;
+                    const glow = ctx.createRadialGradient(sunX, sunY, 10, sunX, sunY, 130);
+                    glow.addColorStop(0, theme.sunGlow);
+                    glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+                    ctx.fillStyle = glow;
+                    ctx.beginPath();
+                    ctx.arc(sunX, sunY, 130, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = theme.sunColor;
+                    ctx.beginPath();
+                    ctx.arc(sunX, sunY, 30, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                if (theme.moonAlpha > 0) {
+                    const moonX = width * 0.22;
+                    const moonY = trackY * 0.2;
+                    ctx.save();
+                    ctx.globalAlpha = theme.moonAlpha;
+                    ctx.fillStyle = '#f8fafc';
+                    ctx.beginPath();
+                    ctx.arc(moonX, moonY, 24, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = theme.skyTop;
+                    ctx.beginPath();
+                    ctx.arc(moonX + 8, moonY - 5, 21, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                for (let i = 0; i < state.clouds.length; i++) {
+                    const c = state.clouds[i];
+                    const cx = c.rx * width;
+                    const cy = c.ry * trackY;
+                    ctx.save();
+                    ctx.translate(cx, cy);
+                    ctx.scale(c.scale, c.scale);
+                    ctx.fillStyle = theme.cloudFill;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 26, 0, Math.PI * 2);
+                    ctx.arc(22, -6, 32, 0, Math.PI * 2);
+                    ctx.arc(48, 0, 24, 0, Math.PI * 2);
+                    ctx.roundRect(-22, 0, 92, 22, 11);
+                    ctx.fill();
+                    ctx.restore();
+                }
+            }
+
+            /**
+             * Отрисовка холмов, деревьев и кустов с параллаксом
+             */
+            function drawLandscape(theme, trackY) {
+                ctx.fillStyle = theme.farHill;
+                ctx.beginPath();
+                ctx.moveTo(0, trackY);
+                const hillSpan = 1600;
+                for (let base = -hillSpan; base <= width + hillSpan; base += hillSpan) {
+                    const x0 = base - state.farHillsOffset;
+                    ctx.lineTo(x0, trackY - 55);
+                    ctx.quadraticCurveTo(x0 + 380, trackY - 145, x0 + 800, trackY - 68);
+                    ctx.quadraticCurveTo(x0 + 1220, trackY - 12, x0 + hillSpan, trackY - 55);
+                }
+                ctx.lineTo(width + hillSpan, trackY);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = theme.midHill;
+                ctx.beginPath();
+                ctx.moveTo(0, trackY);
+                const treeSpan = 1200;
+                for (let base = -treeSpan; base <= width + treeSpan; base += treeSpan) {
+                    const x0 = base - state.midTreesOffset;
+                    ctx.lineTo(x0, trackY - 24);
+                    ctx.lineTo(x0 + treeSpan, trackY - 24);
+                    for (let t = 0; t < state.midTrees.length; t++) {
+                        const tr = state.midTrees[t];
+                        const tx = x0 + tr.x;
+                        if (tx > -60 && tx < width + 60) {
+                            ctx.moveTo(tx, trackY - 24 - tr.h);
+                            ctx.lineTo(tx - tr.w, trackY - 20);
+                            ctx.lineTo(tx + tr.w, trackY - 20);
+                            ctx.closePath();
+                        }
+                    }
+                }
+                ctx.fill();
+
+                ctx.fillStyle = theme.nearHill;
+                ctx.beginPath();
+                ctx.moveTo(0, trackY);
+                const bushSpan = 800;
+                for (let base = -bushSpan; base <= width + bushSpan; base += bushSpan) {
+                    const x0 = base - state.nearBushesOffset;
+                    for (let b = 0; b < state.nearBushes.length; b++) {
+                        const bs = state.nearBushes[b];
+                        const bx = x0 + bs.x;
+                        if (bx > -50 && bx < width + 50) {
+                            ctx.moveTo(bx + bs.r, trackY - 6);
+                            ctx.arc(bx, trackY - 6, bs.r, Math.PI, 0);
+                        }
+                    }
+                }
+                ctx.lineTo(width, trackY);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            /**
+             * Отрисовка железнодорожного полотна, шпал, рельсов, столбов и контактного провода
+             */
+            function drawRailway(theme, trackY, scale) {
+                const groundGrad = ctx.createLinearGradient(0, trackY, 0, height);
+                groundGrad.addColorStop(0, theme.groundTop);
+                groundGrad.addColorStop(1, theme.groundBot);
+                ctx.fillStyle = groundGrad;
+                ctx.fillRect(0, trackY, width, height - trackY);
+
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(0, trackY - 4, width, 16);
+
+                ctx.fillStyle = '#1e293b';
+                for (let x = -42 - state.sleepersOffset; x < width + 42; x += 42) {
+                    ctx.fillRect(x, trackY + 2, 22, 6);
+                }
+
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.lineWidth = 3.5;
+                ctx.beginPath();
+                ctx.moveTo(0, trackY - 4);
+                ctx.lineTo(width, trackY - 4);
+                ctx.stroke();
+
+                const wireY = trackY - 4 - 168 * scale;
+                ctx.strokeStyle = theme.wireColor;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(0, wireY);
+                ctx.lineTo(width, wireY);
+                ctx.stroke();
+
+                const poleSpan = 480;
+                for (let base = -poleSpan; base <= width + poleSpan; base += poleSpan) {
+                    const px = base - state.polesOffset;
+                    ctx.strokeStyle = theme.poleColor;
+                    ctx.lineWidth = 5;
+                    ctx.beginPath();
+                    ctx.moveTo(px, trackY + 4);
+                    ctx.lineTo(px, wireY - 28 * scale);
+                    ctx.stroke();
+
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.moveTo(px, wireY - 14 * scale);
+                    ctx.lineTo(px + 38 * scale, wireY - 14 * scale);
+                    ctx.lineTo(px + 46 * scale, wireY);
+                    ctx.stroke();
+                }
+            }
+
+            /**
+             * Отрисовка колёсной тележки с вращающимися колёсными парами
+             */
+            function drawBogie(x, y, angle) {
+                ctx.save();
+                ctx.translate(x, y);
+
+                ctx.fillStyle = '#1e293b';
+                ctx.beginPath();
+                ctx.roundRect(-34, -8, 68, 9, 4);
+                ctx.fill();
+
+                const wheels = [-24, 24];
+                for (let i = 0; i < wheels.length; i++) {
+                    const wx = wheels[i];
+                    ctx.save();
+                    ctx.translate(wx, 2);
+                    ctx.rotate(angle);
+
+                    ctx.fillStyle = '#475569';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 10.5, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.strokeStyle = '#94a3b8';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(-7, 0);
+                    ctx.lineTo(7, 0);
+                    ctx.moveTo(0, -7);
+                    ctx.lineTo(0, 7);
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#0f172a';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 3.5, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.restore();
+                }
+
+                ctx.restore();
+            }
+
+            /**
+             * Отрисовка шарнирного токоприёмника (пантографа) и электрической дуги
+             */
+            function drawPantograph(x, roofY) {
+                const panto = state.panto;
+                const headX = panto.headX;
+                const headY = panto.headY;
+
+                ctx.save();
+                ctx.fillStyle = '#991b1b';
+                ctx.fillRect(x - 16, roofY - 5, 6, 5);
+                ctx.fillRect(x + 10, roofY - 5, 6, 5);
+
+                const baseKneeX = x + 14 + panto.deflection * 16 + panto.swayX * 0.55;
+                const baseKneeY = roofY - 29 + panto.deflection * 20;
+
+                ctx.strokeStyle = '#94a3b8';
+                ctx.lineWidth = 3.2;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.beginPath();
+                ctx.moveTo(x - 12, roofY - 5);
+                ctx.lineTo(baseKneeX, baseKneeY);
+                ctx.stroke();
+
+                ctx.strokeStyle = '#e2e8f0';
+                ctx.lineWidth = 2.6;
+                ctx.beginPath();
+                ctx.moveTo(baseKneeX, baseKneeY);
+                ctx.lineTo(headX, headY);
+                ctx.stroke();
+
+                ctx.fillStyle = '#dc2626';
+                ctx.beginPath();
+                ctx.arc(baseKneeX, baseKneeY, 3, 0, Math.PI * 2);
+                ctx.fill();
+
+                const tilt = panto.swayX * 0.012;
+                ctx.save();
+                ctx.translate(headX, headY);
+                ctx.rotate(tilt);
+
+                ctx.strokeStyle = '#f59e0b';
+                ctx.lineWidth = 3.5;
+                ctx.beginPath();
+                ctx.moveTo(-18, -1.5);
+                ctx.lineTo(18, -1.5);
+                ctx.stroke();
+
+                ctx.strokeStyle = '#f8fafc';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.moveTo(-22, 3);
+                ctx.lineTo(-17, 0);
+                ctx.lineTo(17, 0);
+                ctx.lineTo(22, 3);
+                ctx.stroke();
+                ctx.restore();
+
+                if (panto.arcIntensity > 0.05) {
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'lighter';
+
+                    const glowRadius = 22 + panto.arcIntensity * 28;
+                    const midY = (headY - 168) * 0.5;
+                    const arcGlow = ctx.createRadialGradient(headX, midY, 2, headX, midY, glowRadius);
+                    arcGlow.addColorStop(0, `rgba(255, 255, 255, ${0.85 * panto.arcIntensity})`);
+                    arcGlow.addColorStop(0.4, `rgba(56, 189, 248, ${0.65 * panto.arcIntensity})`);
+                    arcGlow.addColorStop(1, 'rgba(59, 130, 246, 0)');
+                    ctx.fillStyle = arcGlow;
+                    ctx.beginPath();
+                    ctx.arc(headX, midY, glowRadius, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    for (let b = 0; b < panto.arcBolts.length; b++) {
+                        const pts = panto.arcBolts[b];
+                        if (pts.length < 2) continue;
+
+                        ctx.strokeStyle = `rgba(56, 189, 248, ${0.85 * panto.arcIntensity})`;
+                        ctx.lineWidth = 4.2;
+                        ctx.beginPath();
+                        ctx.moveTo(pts[0].x, pts[0].y);
+                        for (let s = 1; s < pts.length; s++) ctx.lineTo(pts[s].x, pts[s].y);
+                        ctx.stroke();
+
+                        ctx.strokeStyle = `rgba(255, 255, 255, ${panto.arcIntensity})`;
+                        ctx.lineWidth = 1.8;
+                        ctx.beginPath();
+                        ctx.moveTo(pts[0].x, pts[0].y);
+                        for (let s = 1; s < pts.length; s++) ctx.lineTo(pts[s].x, pts[s].y);
+                        ctx.stroke();
+                    }
+                    ctx.restore();
+                }
+
+                ctx.restore();
+            }
+
+            /**
+             * Отрисовка верёвки с петлёй для раскачивания пантографа
+             */
+            function drawPantographRope() {
+                const nodes = state.rope.nodes;
+                if (nodes.length < 2) return;
+
+                ctx.save();
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+
+                ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
+                ctx.lineWidth = 4.2;
+                ctx.beginPath();
+                ctx.moveTo(nodes[0].x + 1.5, nodes[0].y + 1.5);
+                for (let i = 1; i < nodes.length; i++) {
+                    ctx.lineTo(nodes[i].x + 1.5, nodes[i].y + 1.5);
+                }
+                ctx.stroke();
+
+                ctx.strokeStyle = '#f59e0b';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(nodes[0].x, nodes[0].y);
+                for (let i = 1; i < nodes.length; i++) {
+                    ctx.lineTo(nodes[i].x, nodes[i].y);
+                }
+                ctx.stroke();
+
+                ctx.strokeStyle = '#fde68a';
+                ctx.lineWidth = 1.1;
+                ctx.setLineDash([4, 4]);
+                ctx.beginPath();
+                ctx.moveTo(nodes[0].x, nodes[0].y);
+                for (let i = 1; i < nodes.length; i++) {
+                    ctx.lineTo(nodes[i].x, nodes[i].y);
+                }
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                ctx.fillStyle = '#dc2626';
+                ctx.beginPath();
+                ctx.arc(nodes[0].x, nodes[0].y, 3.2, 0, Math.PI * 2);
+                ctx.fill();
+
+                const end = nodes[nodes.length - 1];
+                const prev = nodes[nodes.length - 2];
+                const ang = Math.atan2(end.y - prev.y, end.x - prev.x);
+
+                ctx.save();
+                ctx.translate(end.x, end.y);
+                ctx.rotate(ang);
+
+                if (state.rope.dragging || state.rope.hovered) {
+                    const pulse = 1 + Math.sin(state.elapsed * 10) * 0.14;
+                    ctx.fillStyle = state.rope.dragging
+                        ? 'rgba(239, 68, 68, 0.35)'
+                        : 'rgba(251, 191, 36, 0.32)';
+                    ctx.beginPath();
+                    ctx.arc(4, 0, 15 * pulse, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.strokeStyle = state.rope.dragging ? '#ef4444' : '#fbbf24';
+                ctx.lineWidth = 3.2;
+                ctx.beginPath();
+                ctx.ellipse(5, 0, 7, 4.5, 0, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.fillStyle = '#b45309';
+                ctx.fillRect(-2, -2.5, 4, 5);
+                ctx.restore();
+
+                ctx.restore();
+            }
+
+            /**
+             * Первый персонаж на носу поезда: сидит, весь в чёрном и чёрной балаклаве, смотрит влево и снимает на камеру
+             */
+            function drawCameraman(x, noseSurfaceY, vRatio) {
+                ctx.save();
+                ctx.translate(x, noseSurfaceY);
+
+                const sway = Math.sin(state.elapsed * 11) * (0.025 + vRatio * 0.05);
+                ctx.rotate(-vRatio * 0.1 + sway);
+
+                ctx.strokeStyle = '#09090b';
+                ctx.lineWidth = 8.5;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.beginPath();
+                ctx.moveTo(3, -8);
+                ctx.lineTo(-13, -13);
+                ctx.lineTo(-19, -3);
+                ctx.stroke();
+
+                ctx.fillStyle = '#18181b';
+                ctx.beginPath();
+                ctx.roundRect(-27, -6, 10, 4.8, 2.4);
+                ctx.fill();
+
+                ctx.fillStyle = '#09090b';
+                ctx.beginPath();
+                ctx.roundRect(-6, -35, 15, 28, 6.5);
+                ctx.fill();
+
+                ctx.strokeStyle = '#27272a';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(7, -30);
+                ctx.quadraticCurveTo(13, -22, 8, -13);
+                ctx.stroke();
+
+                ctx.fillStyle = '#09090b';
+                ctx.beginPath();
+                ctx.arc(-1, -43, 9, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = '#1f1f23';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(-4, -51);
+                ctx.lineTo(-4, -35);
+                ctx.moveTo(2, -52);
+                ctx.lineTo(2, -34);
+                ctx.stroke();
+
+                ctx.fillStyle = '#fed7aa';
+                ctx.beginPath();
+                ctx.roundRect(-9, -46, 7.2, 4, 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#09090b';
+                ctx.beginPath();
+                ctx.arc(-6.5, -44, 1.4, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#27272a';
+                ctx.beginPath();
+                ctx.roundRect(-23, -39, 15, 10.5, 2.5);
+                ctx.fill();
+
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.roundRect(-29, -37.5, 6, 7, 1.5);
+                ctx.fill();
+
+                ctx.fillStyle = '#38bdf8';
+                ctx.fillRect(-29.5, -36.5, 1.5, 5);
+
+                ctx.fillStyle = '#38bdf8';
+                ctx.fillRect(-15, -37.5, 4.5, 3.8);
+
+                if (Math.floor(state.elapsed * 3.5) % 2 === 0) {
+                    ctx.fillStyle = '#ef4444';
+                    ctx.beginPath();
+                    ctx.arc(-10.5, -36.5, 1.8, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.strokeStyle = '#09090b';
+                ctx.lineWidth = 6;
+                ctx.beginPath();
+                ctx.moveTo(1, -29);
+                ctx.lineTo(-9, -31);
+                ctx.lineTo(-16, -33);
+                ctx.stroke();
+
+                ctx.restore();
+            }
+
+            /**
+             * Второй персонаж на носу поезда: весь в чёрном и чёрной балаклаве, смотрит влево,
+             * держится за поручень и улетает при 10 000 000 000 км/ч
+             */
+            function drawHolderCharacter(baseX, noseSurfaceY, vRatio) {
+                const h = state.holder;
+                if (h.mode === 'gone') return;
+
+                ctx.save();
+                ctx.translate(baseX + h.dx, noseSurfaceY + h.dy);
+
+                if (h.mode === 'flying' || h.mode === 'returning') {
+                    ctx.translate(0, -26);
+                    ctx.rotate(h.angle);
+                    ctx.translate(0, 26);
+                } else {
+                    const windLean = -0.14 - vRatio * 0.48;
+                    const flutter = vRatio > 0.15 ? Math.sin(state.elapsed * (22 + vRatio * 55)) * (vRatio * 0.07) : 0;
+                    ctx.rotate(windLean + flutter);
+                }
+
+                const legLift = h.mode === 'holding' ? Math.pow(vRatio, 1.35) * 16 : 20;
+                ctx.strokeStyle = '#09090b';
+                ctx.lineWidth = 8;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+
+                ctx.beginPath();
+                ctx.moveTo(-3, -12);
+                ctx.lineTo(-16 - legLift * 0.55, -5 - legLift * 0.55);
+                ctx.lineTo(-26 - legLift * 0.85, -1 - legLift * 0.9);
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(2, -12);
+                ctx.lineTo(-9 - legLift * 0.45, -3 - legLift * 0.35);
+                ctx.lineTo(-17 - legLift * 0.65, 0 - legLift * 0.65);
+                ctx.stroke();
+
+                ctx.fillStyle = '#18181b';
+                ctx.beginPath();
+                ctx.roundRect(-32 - legLift * 0.85, -4 - legLift * 0.9, 9.5, 4.8, 2.4);
+                ctx.fill();
+
+                ctx.fillStyle = '#09090b';
+                ctx.beginPath();
+                ctx.roundRect(-7, -39, 15, 28, 6.5);
+                ctx.fill();
+
+                ctx.fillStyle = '#18181b';
+                ctx.beginPath();
+                ctx.moveTo(-3, -39);
+                ctx.quadraticCurveTo(-18 - vRatio * 12, -43, -14 - vRatio * 9, -30);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#09090b';
+                ctx.beginPath();
+                ctx.arc(0, -47, 9, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = '#1f1f23';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(-3, -55);
+                ctx.lineTo(-3, -39);
+                ctx.moveTo(3, -55);
+                ctx.lineTo(3, -39);
+                ctx.stroke();
+
+                ctx.fillStyle = '#fed7aa';
+                ctx.beginPath();
+                ctx.roundRect(-8.5, -50, 7.4, 4.1, 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#09090b';
+                ctx.beginPath();
+                ctx.arc(-6.2, -48, 1.45, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = '#09090b';
+                ctx.lineWidth = 6;
+                if (h.mode === 'holding') {
+                    ctx.strokeStyle = '#475569';
+                    ctx.lineWidth = 2.8;
+                    ctx.beginPath();
+                    ctx.moveTo(5, 2);
+                    ctx.lineTo(5, -5);
+                    ctx.lineTo(20, -3);
+                    ctx.lineTo(20, 4);
+                    ctx.stroke();
+
+                    ctx.strokeStyle = '#09090b';
+                    ctx.lineWidth = 6;
+                    ctx.beginPath();
+                    ctx.moveTo(3, -31);
+                    ctx.lineTo(11, -16);
+                    ctx.lineTo(14, -4);
+                    ctx.stroke();
+                } else {
+                    ctx.beginPath();
+                    ctx.moveTo(0, -32);
+                    ctx.lineTo(-15, -45);
+                    ctx.moveTo(2, -30);
+                    ctx.lineTo(15, -41);
+                    ctx.stroke();
+                }
+
+                ctx.restore();
+            }
+
+            /**
+             * Отрисовка пассажирского окна вагона
+             */
+            function drawPassengerWindow(x, y, w, h, isLit) {
+                ctx.fillStyle = isLit ? '#fef08a' : '#1e293b';
+                ctx.beginPath();
+                ctx.roundRect(x, y, w, h, 5);
+                ctx.fill();
+
+                if (isLit) {
+                    ctx.fillStyle = 'rgba(30, 41, 59, 0.45)';
+                    ctx.beginPath();
+                    ctx.arc(x + 12, y + 13, 4, 0, Math.PI * 2);
+                    ctx.arc(x + 28, y + 14, 4, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.fillStyle = 'rgba(186, 230, 253, 0.28)';
+                    ctx.beginPath();
+                    ctx.moveTo(x + 5, y + h - 3);
+                    ctx.lineTo(x + 14, y + 3);
+                    ctx.lineTo(x + 21, y + 3);
+                    ctx.lineTo(x + 12, y + h - 3);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                ctx.strokeStyle = '#475569';
+                ctx.lineWidth = 1.4;
+                ctx.beginPath();
+                ctx.roundRect(x, y, w, h, 5);
+                ctx.stroke();
+            }
+
+            /**
+             * Отрисовка поезда «Сапсан», искр, верёвки и персонажей на носу
+             */
+            function drawSapsanTrain(trackY, scale, theme, vRatio) {
+                ctx.save();
+
+                const noseX = Math.min(width * 0.87, width * 0.5 + 390 * scale);
+                const railY = trackY - 4;
+
+                ctx.translate(noseX, railY);
+                ctx.scale(scale, scale);
+
+                const vibY = vRatio > 0.05
+                    ? Math.sin(state.elapsed * (30 + vRatio * 75)) * (0.45 + Math.pow(vRatio, 1.5) * 2.2)
+                    : 0;
+
+                const roofY = -112 + vibY;
+                const bellyY = -18 + vibY;
+                const car1Left = -465;
+                const gap = 8;
+                const car2Right = car1Left - gap;
+                const car2Left = -980;
+
+                // Ударные волны и релятивистское свечение
+                if (vRatio > 0.3) {
+                    const auraAlpha = Math.min(0.75, (vRatio - 0.3) * 1.1);
+                    const shockGrad = ctx.createRadialGradient(-25, -45 + vibY, 8, -120, -45 + vibY, 360);
+                    if (state.speed >= SPEED_OF_LIGHT) {
+                        shockGrad.addColorStop(0, `rgba(186, 230, 253, ${auraAlpha})`);
+                        shockGrad.addColorStop(0.42, `rgba(56, 189, 248, ${auraAlpha * 0.6})`);
+                        shockGrad.addColorStop(1, 'rgba(99, 102, 241, 0)');
+                    } else {
+                        shockGrad.addColorStop(0, `rgba(254, 240, 138, ${auraAlpha})`);
+                        shockGrad.addColorStop(0.42, `rgba(249, 115, 22, ${auraAlpha * 0.55})`);
+                        shockGrad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+                    }
+                    ctx.fillStyle = shockGrad;
+                    ctx.beginPath();
+                    ctx.ellipse(-150, -48 + vibY, 360, 102, 0, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.strokeStyle = state.speed >= SPEED_OF_LIGHT
+                        ? `rgba(125, 211, 252, ${auraAlpha * 0.7})`
+                        : `rgba(255, 255, 255, ${auraAlpha * 0.55})`;
+                    ctx.lineWidth = 2.5;
+                    ctx.beginPath();
+                    ctx.moveTo(2, -34 + vibY);
+                    ctx.quadraticCurveTo(-85, -135 + vibY, -290, -175 + vibY);
+                    ctx.moveTo(2, -34 + vibY);
+                    ctx.quadraticCurveTo(-85, 25 + vibY, -290, 42 + vibY);
+                    ctx.stroke();
+                }
+
+                // Тележки с колёсами
+                const bogies = [-135, -395, -565, -845];
+                for (let i = 0; i < bogies.length; i++) {
+                    drawBogie(bogies[i], -13, state.wheelAngle);
+                }
+
+                // Межвагонный переход
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(car2Right - 2, roofY + 8, gap + 4, bellyY - roofY - 12);
+
+                // Токоприёмник
+                drawPantograph(-415, roofY);
+
+                // Второй вагон
+                ctx.save();
+                ctx.beginPath();
+                ctx.roundRect(car2Left, roofY, car2Right - car2Left, bellyY - roofY, [8, 8, 4, 4]);
+                ctx.clip();
+
+                ctx.fillStyle = '#f8fafc';
+                ctx.fillRect(car2Left, roofY, car2Right - car2Left, bellyY - roofY);
+
+                ctx.fillStyle = '#64748b';
+                ctx.fillRect(car2Left, roofY, car2Right - car2Left, 14);
+                ctx.fillStyle = '#475569';
+                ctx.fillRect(car2Left, bellyY - 15, car2Right - car2Left, 15);
+
+                ctx.fillStyle = '#dc2626';
+                ctx.fillRect(car2Left, bellyY - 24, car2Right - car2Left, 7);
+                ctx.fillStyle = '#1d4ed8';
+                ctx.fillRect(car2Left, bellyY - 17, car2Right - car2Left, 3);
+
+                for (let wx = car2Right - 65; wx > car2Left + 30; wx -= 58) {
+                    drawPassengerWindow(wx, roofY + 26, 40, 26, theme.windowLit);
+                }
+                ctx.restore();
+
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.roundRect(car2Left, roofY, car2Right - car2Left, bellyY - roofY, [8, 8, 4, 4]);
+                ctx.stroke();
+
+                // Головной вагон «Сапсан» с обтекаемым носом справа
+                ctx.save();
+                ctx.beginPath();
+                ctx.moveTo(car1Left, roofY);
+                ctx.lineTo(-145, roofY);
+                ctx.bezierCurveTo(-85, roofY, -35, -62 + vibY, -4, -34 + vibY);
+                ctx.quadraticCurveTo(4, -25 + vibY, -8, bellyY);
+                ctx.lineTo(car1Left, bellyY);
+                ctx.closePath();
+                ctx.clip();
+
+                ctx.fillStyle = '#f8fafc';
+                ctx.fillRect(car1Left, roofY, 480, bellyY - roofY);
+
+                ctx.fillStyle = '#64748b';
+                ctx.fillRect(car1Left, roofY, 480, 14);
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(car1Left, bellyY - 15, 480, 15);
+
+                ctx.fillStyle = '#dc2626';
+                ctx.beginPath();
+                ctx.moveTo(car1Left, bellyY - 24);
+                ctx.lineTo(-42, bellyY - 24);
+                ctx.lineTo(-6, -33 + vibY);
+                ctx.lineTo(-4, -27 + vibY);
+                ctx.lineTo(-42, bellyY - 17);
+                ctx.lineTo(car1Left, bellyY - 17);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#1d4ed8';
+                ctx.fillRect(car1Left, bellyY - 17, 455, 3.5);
+
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.moveTo(-108, roofY + 13);
+                ctx.bezierCurveTo(-72, roofY + 15, -42, -62 + vibY, -24, -46 + vibY);
+                ctx.lineTo(-65, -44 + vibY);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = 'rgba(186, 230, 253, 0.35)';
+                ctx.beginPath();
+                ctx.moveTo(-92, roofY + 16);
+                ctx.lineTo(-66, roofY + 18);
+                ctx.lineTo(-46, -47 + vibY);
+                ctx.lineTo(-62, -46 + vibY);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#1e293b';
+                ctx.beginPath();
+                ctx.roundRect(-138, roofY + 24, 24, 24, 4);
+                ctx.fill();
+
+                ctx.strokeStyle = '#94a3b8';
+                ctx.lineWidth = 1.5;
+                ctx.strokeRect(-174, roofY + 20, 26, 68);
+
+                const arcFlicker = state.panto.arcIntensity > 0.35 && Math.random() > 0.45 ? false : theme.windowLit;
+                for (let wx = -225; wx > car1Left + 25; wx -= 58) {
+                    drawPassengerWindow(wx, roofY + 26, 40, 26, arcFlicker);
+                }
+
+                ctx.fillStyle = '#dc2626';
+                ctx.font = 'bold 9px sans-serif';
+                ctx.fillText('САПСАН', -222, roofY + 64);
+
+                ctx.restore();
+
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.moveTo(car1Left, roofY);
+                ctx.lineTo(-145, roofY);
+                ctx.bezierCurveTo(-85, roofY, -35, -62 + vibY, -4, -34 + vibY);
+                ctx.quadraticCurveTo(4, -25 + vibY, -8, bellyY);
+                ctx.lineTo(car1Left, bellyY);
+                ctx.closePath();
+                ctx.stroke();
+
+                // Интерактивная верёвка с петлёй у пантографа
+                drawPantographRope();
+
+                // Прожектор и луч света
+                ctx.fillStyle = '#fef08a';
+                ctx.beginPath();
+                ctx.ellipse(-10, -34 + vibY, 4.5, 3, -0.3, 0, Math.PI * 2);
+                ctx.fill();
+
+                const beamAlpha = Math.min(0.75, theme.headlightAlpha + Math.max(0, vRatio - 0.55) * 0.65);
+                if (beamAlpha > 0.05) {
+                    const beamGrad = ctx.createLinearGradient(-8, -34 + vibY, 430, -15);
+                    beamGrad.addColorStop(0, `rgba(254, 252, 191, ${beamAlpha})`);
+                    beamGrad.addColorStop(0.5, `rgba(186, 230, 253, ${beamAlpha * 0.45})`);
+                    beamGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+                    ctx.fillStyle = beamGrad;
+                    ctx.beginPath();
+                    ctx.moveTo(-8, -36 + vibY);
+                    ctx.lineTo(430, -78);
+                    ctx.lineTo(430, 12);
+                    ctx.lineTo(-8, -31 + vibY);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                // Снопы искр с отскоком
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.lineCap = 'round';
+                for (let i = 0; i < state.sparks.length; i++) {
+                    const sp = state.sparks[i];
+                    const alpha = Math.max(0, sp.life);
+                    ctx.globalAlpha = alpha;
+
+                    ctx.strokeStyle = sp.color;
+                    ctx.lineWidth = sp.size * (0.7 + alpha * 0.6);
+                    ctx.beginPath();
+                    ctx.moveTo(sp.prevX, sp.prevY);
+                    ctx.lineTo(sp.x, sp.y);
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(sp.x, sp.y, sp.size * 0.55, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+
+                // Два персонажа на носу поезда в чёрной одежде и чёрных балаклавах, смотрящие влево
+                drawCameraman(-18, -42 + vibY, vRatio);
+                drawHolderCharacter(-54, -64 + vibY, vRatio);
+
+                ctx.restore();
+            }
+
+            /**
+             * Отрисовка линий встречного потока и гиперпространства
+             */
+            function drawWindStreaks(vRatio) {
+                if (vRatio < 0.14) return;
+                const intensity = Math.min(1, (vRatio - 0.14) / 0.86);
+                const relativistic = state.speed >= SPEED_OF_LIGHT;
+                ctx.lineCap = 'round';
+
+                for (let i = 0; i < state.windStreaks.length; i++) {
+                    const w = state.windStreaks[i];
+                    const wx = w.rx * width;
+                    const wy = w.ry * height;
+                    const len = w.len * (0.4 + Math.pow(vRatio, 1.5) * 2.6);
+
+                    if (relativistic) {
+                        ctx.strokeStyle = `hsla(${w.hue}, 95%, 76%, ${w.alpha * intensity * 0.85})`;
+                        ctx.lineWidth = 2.2;
+                    } else {
+                        ctx.strokeStyle = `rgba(255, 255, 255, ${w.alpha * intensity * 0.55})`;
+                        ctx.lineWidth = 1.5;
+                    }
+                    ctx.beginPath();
+                    ctx.moveTo(wx, wy);
+                    ctx.lineTo(wx + len, wy);
+                    ctx.stroke();
+                }
+            }
+
+            /**
+             * Главная функция отрисовки всего кадра
+             */
+            function draw() {
+                const vRatio = getVisualRatio(state.speed);
+                ctx.clearRect(0, 0, width, height);
+
+                ctx.save();
+
+                if (!state.paused && vRatio > 0.25) {
+                    const shake = Math.pow((vRatio - 0.25) / 0.75, 1.55) * 6.5;
+                    ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+                }
+
+                const theme = getTheme();
+                const trackY = height * 0.73;
+                const trainScale = Math.max(0.52, Math.min(1.16, width / 1120));
+
+                drawSky(theme, trackY);
+                drawLandscape(theme, trackY);
+                drawRailway(theme, trackY, trainScale);
+                drawSapsanTrain(trackY, trainScale, theme, vRatio);
+                drawWindStreaks(vRatio);
+
+                if (theme.ambientTint) {
+                    ctx.fillStyle = theme.ambientTint;
+                    ctx.fillRect(0, 0, width, height);
+                }
+
+                if (vRatio > 0.75) {
+                    const edgeAlpha = ((vRatio - 0.75) / 0.25) * 0.3;
+                    const radial = ctx.createRadialGradient(width * 0.5, height * 0.5, width * 0.22, width * 0.5, height * 0.5, width * 0.72);
+                    radial.addColorStop(0, 'rgba(56, 189, 248, 0)');
+                    radial.addColorStop(1, `rgba(56, 189, 248, ${edgeAlpha})`);
+                    ctx.fillStyle = radial;
+                    ctx.fillRect(0, 0, width, height);
+                }
+
+                ctx.restore();
+            }
+
+            /**
+             * Цикл анимации requestAnimationFrame
+             */
+            function frame(now) {
+                if (!state.lastTime) state.lastTime = now;
+                const dt = Math.min((now - state.lastTime) / 1000, 0.05);
+                state.lastTime = now;
+
+                update(dt);
+                draw();
+
+                requestAnimationFrame(frame);
+            }
+
+            // Подключение обработчиков событий
+            window.addEventListener('resize', resizeCanvas);
+
+            canvas.addEventListener('mousedown', function (e) {
+                handlePointerDown(e.clientX, e.clientY);
+            });
+            window.addEventListener('mousemove', function (e) {
+                handlePointerMove(e.clientX, e.clientY);
+            });
+            window.addEventListener('mouseup', handlePointerUp);
+
+            canvas.addEventListener('touchstart', function (e) {
+                if (e.touches.length > 0) {
+                    handlePointerDown(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: true });
+            window.addEventListener('touchmove', function (e) {
+                if (e.touches.length > 0) {
+                    handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
+                }
+            }, { passive: true });
+            window.addEventListener('touchend', handlePointerUp);
+            window.addEventListener('touchcancel', handlePointerUp);
+
+            speedSlider.addEventListener('input', function (e) {
+                const speedVal = sliderToSpeed(parseInt(e.target.value, 10));
+                applySpeed(speedVal);
+            });
+
+            timeSelect.addEventListener('change', function (e) {
+                state.timeOfDay = e.target.value;
+            });
+
+            pauseBtn.addEventListener('click', function () {
+                state.paused = !state.paused;
+                if (state.paused) {
+                    pauseLabel.textContent = 'Продолжить';
+                    pauseIconWrap.textContent = '▶';
+                } else {
+                    pauseLabel.textContent = 'Пауза';
+                    pauseIconWrap.textContent = '⏸';
+                    state.lastTime = performance.now();
+                }
+            });
+
+            restoreBtn.addEventListener('click', function () {
+                if (state.speed >= MAX_SPEED) {
+                    speedSlider.value = 920;
+                    applySpeed(sliderToSpeed(920));
+                }
+                returnHolder();
+            });
+
+            pullRopeBtn.addEventListener('click', function () {
+                if (state.paused) {
+                    state.paused = false;
+                    pauseLabel.textContent = 'Пауза';
+                    pauseIconWrap.textContent = '⏸';
+                    state.lastTime = performance.now();
+                }
+                yankRope();
+            });
+
+            // Инициализация и запуск после загрузки окна
+            window.onload = function () {
+                resizeCanvas();
+                initScenery();
+                initParticles();
+                initRope();
+                applySpeed(sliderToSpeed(parseInt(speedSlider.value, 10)));
+                draw();
+                requestAnimationFrame(frame);
+            };
+        })();
+    </script>
+</body>
+</html>
